@@ -128,7 +128,7 @@ def feat_sum_over_bonds(df):
         counts_vec = list(bond_counts.values())
         rows.append(counts_vec)
 
-    X_SOB = pd.DataFrame(rows, columns=[BOND_SYMBOL.values()], index=mols.index)
+    X_SOB = pd.DataFrame(rows, columns=BOND_SYMBOL.values(), index=mols.index)
     return X_SOB
 
 def feat_oxygen_balance_100(df):
@@ -220,8 +220,8 @@ def feat_estate_counts(df):
     X_ES = pd.DataFrame(rows, columns=[estate_names[i] for i in keep_indices], index=mols.index)
     return X_ES
 
-def load_data_with_mols(datafile_path):
-    df = pd.read_excel(datafile_path).drop(index = [109])
+def load_data_with_mols(data_path, filename):
+    df = pd.read_excel(os.path.join(data_path, filename)).drop(index = [109])
     df = df.sort_values(by='num').reset_index(drop=True)
 
     df['mol'] = df['SMILES'].apply(load_smi)
@@ -229,31 +229,28 @@ def load_data_with_mols(datafile_path):
 
     return df
 
-def construct_dataset(data_path, filename, featurization_scheme={}, save=True):
+def construct_dataset(data_path, filename, featurization_scheme={"CDS": True, "ES": True, "SoB": True}, save=True):
     featurization_string = ""
-    datafile_path = os.path.join(data_path, filename)
-    df = load_data_with_mols(data_path)
+    df = load_data_with_mols(data_path, filename)
 
     featurized_data = pd.DataFrame()
 
-    print(feat_oxygen_balance_100(df))
-    print(feat_sum_over_bonds(df))
-    print(feat_elton_descriptor_set(df))
-    print(feat_estate_counts(df))
-
     if featurization_scheme.get("CDS", True):
-        featurization_string=featurization_string+"CDS"
+        featurization_string=featurization_string+"_CDS"
         cds_data = feat_elton_descriptor_set(df)
         featurized_data = pd.concat([featurized_data, cds_data], axis=1)
     if featurization_scheme.get("ES", True):
+        featurization_string=featurization_string+"_ES"
         es_data = feat_estate_counts(df)
         featurized_data = pd.concat([featurized_data, es_data], axis=1)
     if featurization_scheme.get("SoB", True):
+        featurization_string=featurization_string+"_SoB"
         sob_data = feat_sum_over_bonds(df)
         featurized_data = pd.concat([featurized_data, sob_data], axis=1)
 
+    out_filename = filename.split('.')[0]
     if save:
-        featurized_data.to_csv(os.path.join(data_path, f"repfeat-{filename}_{featurization_string}.csv"))
+        featurized_data.to_csv(os.path.join(data_path, f"repfeat-{out_filename}{featurization_string}.csv"))
 
     return featurized_data
 
