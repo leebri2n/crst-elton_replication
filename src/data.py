@@ -6,7 +6,7 @@ from rdkit.Chem.EState import AtomTypes
 from collections import Counter
 import pandas as pd
 import collections
-
+import numpy as np
 import os
 
 BOND_SYMBOL = {Chem.BondType.SINGLE: "-", Chem.BondType.DOUBLE: "=",
@@ -220,43 +220,64 @@ def feat_estate_counts(df):
     X_ES = pd.DataFrame(rows, columns=[estate_names[i] for i in keep_indices], index=mols.index)
     return X_ES
 
-def load_data_with_mols(data_path, filename):
+def load_data_raw(data_path, filename):
     df = pd.read_excel(os.path.join(data_path, filename)).drop(index = [109])
     df = df.sort_values(by='num').reset_index(drop=True)
-
-    df['mol'] = df['SMILES'].apply(load_smi)
-    #mols = [load_smi(s) for s in df["SMILES"]]
+    df.insert(0, 'smile_id', ["EM{}".format(str(i)) for i in df.index])
 
     return df
 
-def construct_dataset(data_path, filename, featurization_scheme={"CDS": True, "ES": True, "SoB": True}, save=True):
+def load_data_with_mols(data_path, filename):
+    df = load_data_raw(data_path, filename)
+    df['mol'] = df['SMILES'].apply(load_smi)
+
+    return df
+
+def ConstructDataset(data_path, filename, featurization_scheme={"CDS": True, "ES": True, "SoB": True}, combine=True, save=True):
     featurization_string = ""
     df = load_data_with_mols(data_path, filename)
 
-    featurized_data = pd.DataFrame()
+    X = pd.DataFrame()
+    X = pd.concat([X, df['smile_id']], axis=1)
+
+    #targets = ['Density (g/cm3)', 'Delta Hf solid (kj/mol)', 'Explosive energy']
+    targets = list(range(4,13))
+    if combine:
+        indices = targets
+    else:
+        indices = [0] + targets
+    Y = pd.DataFrame(data=df.iloc[:, indices].copy())    
 
     if featurization_scheme.get("CDS", True):
         featurization_string=featurization_string+"_CDS"
         cds_data = feat_elton_descriptor_set(df)
-        featurized_data = pd.concat([featurized_data, cds_data], axis=1)
+        X = pd.concat([X, cds_data], axis=1)
     if featurization_scheme.get("ES", True):
         featurization_string=featurization_string+"_ES"
         es_data = feat_estate_counts(df)
-        featurized_data = pd.concat([featurized_data, es_data], axis=1)
+        X = pd.concat([X, es_data], axis=1)
     if featurization_scheme.get("SoB", True):
         featurization_string=featurization_string+"_SoB"
         sob_data = feat_sum_over_bonds(df)
-        featurized_data = pd.concat([featurized_data, sob_data], axis=1)
+        X = pd.concat([X, sob_data], axis=1)
 
     out_filename = filename.split('.')[0]
-    if save:
-        featurized_data.to_csv(os.path.join(data_path, f"repfeat-{out_filename}{featurization_string}.csv"))
-
-    return featurized_data
+    if combine:
+        X = pd.concat([X, Y], axis=1)
+        out_filename = out_filename+"_combined"
+        if save: 
+            X.to_csv(os.path.join(data_path, f"features-{out_filename}{featurization_string}.csv"), index=False)
+        return X
+    else:
+        if save:
+            X.to_csv(os.path.join(data_path, f"features-{out_filename}{featurization_string}.csv"), index=False)
+            Y.to_csv(os.path.join(data_path, f"targets-{out_filename}.csv"), index=False)
+        return X, Y
+    
 
 def __main__():
     data_path = os.path.abspath("/scratch/leebrian/elton/Machine-Learning-Energetic-Molecules-Notebooks/datasets/")
-    feat = construct_dataset(data_path, filename="Huang_Massa_data_with_all_SMILES.xlsx", save=True)
+    feat = ConstructDataset(data_path, filename="Huang_Massa_data_with_all_SMILES.xlsx", save=True)
     print(feat)
 
 
